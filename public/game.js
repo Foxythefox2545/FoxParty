@@ -1,117 +1,39 @@
-(() => {
-  const $ = id => document.getElementById(id);
-  const socket = typeof io === "function" ? io({ autoConnect: false }) : null;
-  const canvas = $("game-canvas");
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color("#0a1d32");
-  scene.fog = new THREE.Fog("#0a1d32", 17, 42);
-  const camera = new THREE.PerspectiveCamera(48, 1, .1, 100);
-  camera.position.set(0, 10, 15);
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  scene.add(new THREE.HemisphereLight(0xbdeeff, 0x23344c, 2.2));
-  const sun = new THREE.DirectionalLight(0xffffff, 2.4);
-  sun.position.set(-5, 12, 8); sun.castShadow = true; scene.add(sun);
-  const floor = new THREE.Mesh(new THREE.CylinderGeometry(13, 13, .55, 64), new THREE.MeshStandardMaterial({color:"#163957",roughness:.82}));
-  floor.position.y = -.35; floor.receiveShadow = true; scene.add(floor);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(12.8,.12,8,80),new THREE.MeshStandardMaterial({color:"#5be0ff",emissive:"#126080",emissiveIntensity:.7}));
-  ring.rotation.x=Math.PI/2; ring.position.y=-.02; scene.add(ring);
-  const grid = new THREE.GridHelper(25,25,"#2b6684","#1b4562"); grid.position.y=-.06; scene.add(grid);
-  const obstacles = new THREE.Group(); scene.add(obstacles);
-  const playerMeshes = new Map();
-  const pancakeMeshes = [];
-  let myId = null, roomCode = null, hostId = null, selectedMode = "wobble";
-  let isOnline = false, started = false, endAt = 0, score = 0, lastScoreAt = 0;
-  let local = {x:0,z:0,y:0,vy:0,rot:0};
-  const keys = new Set(), touch = {x:0,z:0,jump:false};
-  const material = color => new THREE.MeshStandardMaterial({color,roughness:.5,metalness:.03});
-  const makeAvatar = color => {
-    const group = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(.48,.65,5,10), material(color));
-    body.position.y=.85; body.castShadow=true; group.add(body);
-    const belly = new THREE.Mesh(new THREE.SphereGeometry(.31,16,12),material("#f1f6ff"));
-    belly.scale.set(1,.8,.42); belly.position.set(0,.82,.39); group.add(belly);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(.42,20,16),material(color));
-    head.position.y=1.55; head.castShadow=true; group.add(head);
-    const earGeo = new THREE.ConeGeometry(.16,.48,5);
-    for(const x of [-.25,.25]){const ear=new THREE.Mesh(earGeo,material(color));ear.position.set(x,1.94,0);ear.rotation.z=x<0?.16:-.16;group.add(ear);}
-    const eyeMat=material("#10243a");
-    for(const x of [-.14,.14]){const eye=new THREE.Mesh(new THREE.SphereGeometry(.045,8,8),eyeMat);eye.position.set(x,1.58,.37);group.add(eye);}
-    const tail=new THREE.Mesh(new THREE.ConeGeometry(.22,.62,8),material(color));tail.position.set(0,.68,-.57);tail.rotation.x=-1.05;group.add(tail);
-    group.userData.body=body; return group;
-  };
-  function addPlayer(p) {
-    let obj=playerMeshes.get(p.id);
-    if(!obj){obj=makeAvatar(p.color);scene.add(obj);playerMeshes.set(p.id,obj);}
-    obj.position.set(p.x,p.y,p.z);obj.rotation.z=Math.sin(performance.now()*.008+p.x)*p.wobble*.22;
-    obj.userData.body.rotation.z=Math.sin(performance.now()*.01)*p.wobble*.12;
-  }
-  function clearObstacles(){while(obstacles.children.length){const o=obstacles.children.pop();o.geometry?.dispose();}}
-  function buildMode(mode){
-    selectedMode=mode; clearObstacles();
-    for(const p of pancakeMeshes){scene.remove(p);p.geometry.dispose();} pancakeMeshes.length=0;
-    if(mode==="wobble"){
-      for(let i=0;i<8;i++){const b=new THREE.Mesh(new THREE.BoxGeometry(1.6,.38,1.6),material(i%2?"#ffbb58":"#53cfff"));b.position.set(Math.sin(i*1.7)*5,.35,-7+i*2);b.rotation.y=i*.4;b.castShadow=true;obstacles.add(b);}
-      for(let i=0;i<5;i++){const post=new THREE.Mesh(new THREE.CylinderGeometry(.22,.32,1.7,12),material("#ff718f"));post.position.set(Math.cos(i*1.25)*6,.8,Math.sin(i*1.25)*6);obstacles.add(post);}
-    } else if(mode==="bumper"){
-      for(let i=0;i<10;i++){const b=new THREE.Mesh(new THREE.SphereGeometry(.7,16,12),material(i%2?"#ff718f":"#ffbd55"));b.position.set(Math.sin(i*2.4)*7,.6,Math.cos(i*2.4)*7);obstacles.add(b);}
-    } else {
-      for(let i=0;i<12;i++){const p=new THREE.Mesh(new THREE.TorusGeometry(.35,.15,8,18),material("#ffca72"));p.rotation.x=Math.PI/2;p.position.set((Math.random()-.5)*18,.35+Math.random()*1.5,(Math.random()-.5)*18);p.userData.spin=Math.random()*.04;scene.add(p);pancakeMeshes.push(p);}
-    }
-    $("mode-title").textContent=mode==="wobble"?"Wobble Run":mode==="bumper"?"Bumper Buddies":"Pancake Panic";
-  }
-  buildMode("wobble");
-  function resize(){const r=canvas.getBoundingClientRect();renderer.setSize(r.width,r.height,false);camera.aspect=r.width/Math.max(1,r.height);camera.updateProjectionMatrix();}
-  new ResizeObserver(resize).observe(canvas); resize();
-  function setMessage(msg){$("lobby-message").textContent=msg;}
-  function connect(){if(!socket)return; if(!socket.connected)socket.connect();}
-  function joinResult(result){if(!result?.ok){setMessage(result?.error||"Could not connect.");return;}roomCode=result.code;isOnline=true;$("connection").textContent="WI-FI CONNECTED";$("room-pill").textContent="ROOM "+roomCode;$("room-pill").classList.remove("hidden");setMessage("Room "+roomCode+" is ready. Share the code with your friends!");}
-  if(socket){
-    socket.on("connect",()=>{myId=socket.id;});
-    socket.on("connect_error",()=>setMessage("Can't reach the game host. Check the Wi-Fi address and try again."));
-    socket.on("room:state",state=>{
-      roomCode=state.code;hostId=state.hostId;started=state.started;
-      $("player-count").textContent=state.players.length+" / 16";
-      $("player-list").innerHTML="";
-      for(const p of state.players){addPlayer(p);const li=document.createElement("li");const dot=document.createElement("span");dot.className="player-dot";dot.style.background=p.color;li.append(dot,document.createTextNode(p.name));if(p.id===state.hostId){const b=document.createElement("b");b.textContent="HOST";li.append(b);} $("player-list").append(li);}
-      for(const [id,obj] of playerMeshes){if(!state.players.some(p=>p.id===id)){scene.remove(obj);playerMeshes.delete(id);}}
-      if(!started){$("start-game").textContent="START GAME";}
-    });
-    socket.on("notice",setMessage);
-    socket.on("game:started",data=>{started=true;endAt=data.roundEndsAt;buildMode(data.mode);setMessage("GO GO GO! Have a ridiculous round.");});
-    socket.on("game:ended",data=>{started=false;setMessage("Round over! Winner: "+data.winner+" — press START GAME for another round.");});
-  }
-  $("create-room").onclick=()=>{if(!socket)return setMessage("Multiplayer needs the Node.js host.");connect();socket.once("connect",()=>socket.emit("room:create",{name:$("player-name").value},joinResult));if(socket.connected)socket.emit("room:create",{name:$("player-name").value},joinResult);};
-  $("join-room").onclick=()=>{if(!socket)return;connect();const join=()=>socket.emit("room:join",{name:$("player-name").value,code:$("room-code").value},joinResult);if(socket.connected)join();else socket.once("connect",join);};
-  $("start-game").onclick=()=>{if(isOnline){if(!socket?.connected)return setMessage("Not connected to the room.");if(socket.id!==hostId)return setMessage("Only the room host can start the game.");socket.emit("game:start",{mode:selectedMode},r=>{if(!r?.ok)setMessage(r?.error||"Could not start.");});}else{started=true;endAt=Date.now()+90000;score=0;setMessage("Solo practice started. Go have fun!");}};
-  $("practice").onclick=()=>{isOnline=false;started=true;endAt=Date.now()+90000;score=0;local={x:0,z:0,y:0,vy:0,rot:0};setMessage("Solo practice! Try to beat your best score.");$("connection").textContent="OFFLINE PRACTICE";$("room-pill").classList.add("hidden");};
-  document.querySelectorAll(".mode-card").forEach(btn=>btn.onclick=()=>{document.querySelectorAll(".mode-card").forEach(x=>x.classList.remove("selected"));btn.classList.add("selected");buildMode(btn.dataset.mode);});
-  window.addEventListener("keydown",e=>{if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"," "].includes(e.key))e.preventDefault();keys.add(e.key.toLowerCase());});
-  window.addEventListener("keyup",e=>keys.delete(e.key.toLowerCase()));
-  document.querySelectorAll("[data-dir]").forEach(btn=>{const d=btn.dataset.dir;const map={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};const begin=e=>{e.preventDefault();touch.x=map[d][0];touch.z=map[d][1];};const end=()=>{touch.x=0;touch.z=0;};btn.addEventListener("pointerdown",begin);btn.addEventListener("pointerup",end);btn.addEventListener("pointerleave",end);});
-  $("jump").addEventListener("pointerdown",()=>touch.jump=true);$("jump").addEventListener("pointerup",()=>touch.jump=false);$("jump").addEventListener("pointerleave",()=>touch.jump=false);
-  function inputState(){let dx=touch.x+(keys.has("a")||keys.has("arrowleft")?-1:0)+(keys.has("d")||keys.has("arrowright")?1:0);let dz=touch.z+(keys.has("w")||keys.has("arrowup")?-1:0)+(keys.has("s")||keys.has("arrowdown")?1:0);return {dx:Math.max(-1,Math.min(1,dx)),dz:Math.max(-1,Math.min(1,dz)),jump:touch.jump||keys.has(" ")};}
-  let lastSend=0;
-  function animate(now){
-    requestAnimationFrame(animate);
-    const inp=inputState();
-    if(started){
-      if(isOnline&&socket?.connected&&now-lastSend>45){socket.emit("player:input",inp);lastSend=now;}
-      else if(!isOnline){const l=Math.hypot(inp.dx,inp.dz)||1;local.x+=inp.dx/l*.16;local.z+=inp.dz/l*.16;if(inp.jump&&local.y<=.01)local.vy=.22;local.vy-=.012;local.y=Math.max(0,local.y+local.vy);if(local.y===0)local.vy=0;local.x=Math.max(-11,Math.min(11,local.x));local.z=Math.max(-11,Math.min(11,local.z));}
-      if(!isOnline){let obj=playerMeshes.get("solo");if(!obj){obj=makeAvatar("#5be0ff");scene.add(obj);playerMeshes.set("solo",obj);}obj.position.set(local.x,local.y,local.z);obj.rotation.z=Math.sin(now*.012)*Math.hypot(inp.dx,inp.dz)*.2;
-        if(selectedMode==="pancake"&&now-lastScoreAt>250){for(let i=pancakeMeshes.length-1;i>=0;i--){if(pancakeMeshes[i].position.distanceTo(obj.position)<1.2){scene.remove(pancakeMeshes[i]);pancakeMeshes.splice(i,1);score+=10;$("score").textContent=score;lastScoreAt=now;}}}
-        if(selectedMode==="wobble"&&Math.abs(local.x)<1.8&&local.z<-6){score+=1;$("score").textContent=score;}
-      }
-      const left=Math.max(0,Math.ceil((endAt-Date.now())/1000));$("timer").innerHTML=left+"<span>s</span>";
-      if(left===0&&!isOnline){started=false;setMessage("Practice round finished! Score: "+score);}
-    }
-    for(const p of pancakeMeshes)p.rotation.z+=p.userData.spin;
-    camera.position.x+=(local.x*.22-camera.position.x)*.025;camera.lookAt(local.x*.18,0,0);
-    renderer.render(scene,camera);
-  }
-  requestAnimationFrame(animate);
-  if(!socket){$("connection").textContent="SOLO MODE";}
+(()=> {
+const $=id=>document.getElementById(id), socket=typeof io==="function"?io({autoConnect:false}):null;
+const canvas=$("game-canvas"),scene=new THREE.Scene();scene.background=new THREE.Color("#83cfe3");scene.fog=new THREE.Fog("#83cfe3",24,55);
+const camera=new THREE.PerspectiveCamera(48,1,.1,100);camera.position.set(0,11,15);
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.shadowMap.enabled=true;
+scene.add(new THREE.HemisphereLight(0xffffff,0x40546a,2));const sun=new THREE.DirectionalLight(0xffffff,2.1);sun.position.set(-5,12,8);sun.castShadow=true;scene.add(sun);
+const floor=new THREE.Mesh(new THREE.CylinderGeometry(13,13,.6,48),new THREE.MeshStandardMaterial({color:"#43bd83"}));floor.position.y=-.35;floor.receiveShadow=true;scene.add(floor);
+const rim=new THREE.Mesh(new THREE.TorusGeometry(12.8,.16,8,64),new THREE.MeshStandardMaterial({color:"#ffd35a"}));rim.rotation.x=Math.PI/2;rim.position.y=-.03;scene.add(rim);
+const obstacles=new THREE.Group();scene.add(obstacles);const pickups=new THREE.Group();scene.add(pickups);
+const avatars=new Map();let me=null,host=null,online=false,started=false,mode="wobble",endAt=0,score=0,lastInput=0,lastScore=0;
+let local={x:0,z:0,y:0,vy:0},keys=new Set(),touch={x:0,z:0,jump:false};let pickupItems=[];
+const colors=["#55d8ff","#ffcb5c","#ff6f91","#a78bfa","#69e6a6","#ff9f43"];
+const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.55});
+function makeAvatar(color,tail="fox"){const g=new THREE.Group(),fur=mat(color),white=mat("#fff3e8");const body=new THREE.Mesh(new THREE.CapsuleGeometry(.43,.62,5,10),fur);body.position.y=.8;g.add(body);const belly=new THREE.Mesh(new THREE.SphereGeometry(.29,14,10),white);belly.scale.set(1,.9,.45);belly.position.set(0,.78,.34);g.add(belly);const head=new THREE.Mesh(new THREE.SphereGeometry(.4,18,14),fur);head.position.y=1.48;g.add(head);for(const x of [-.23,.23]){const ear=new THREE.Mesh(new THREE.ConeGeometry(.15,.43,5),fur);ear.position.set(x,1.86,0);g.add(ear);const eye=new THREE.Mesh(new THREE.SphereGeometry(.04,8,8),mat("#14253b"));eye.position.set(x*.62,1.5,.35);g.add(eye)}const tailCount=tail==="double"?2:1;for(let i=0;i<tailCount;i++){const t=new THREE.Mesh(new THREE.ConeGeometry(tail==="round"?.28:.22,tail==="round"?.48:.78,9),fur);t.position.set((i-(tailCount-1)/2)*.34,.62,-.55);t.rotation.x=-1.05;t.rotation.z=(i-(tailCount-1)/2)*-.3;g.add(t)}return g}
+function ownColor(){return $("avatar-color").value||"#55d8ff"}function ownTail(){return $("tail-style").value||"fox"}
+function addAvatar(p){let a=avatars.get(p.id);if(!a){a=makeAvatar(p.color||colors[avatars.size%colors.length],p.id===me?ownTail():"fox");scene.add(a);avatars.set(p.id,a)}a.position.set(p.x||0,p.y||0,p.z||0);a.rotation.z=Math.sin(performance.now()*.008+(p.x||0))*(p.wobble||0)*.2}
+function clearGroup(g){while(g.children.length){const o=g.children[0];g.remove(o);o.geometry?.dispose();if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material?.dispose()}}
+function spawnPickups(kind,count){clearGroup(pickups);pickupItems=[];for(let i=0;i<count;i++){const geometry=kind==="gem"?new THREE.OctahedronGeometry(.48):kind==="hoops"?new THREE.TorusGeometry(.55,.13,8,20):new THREE.TorusGeometry(.38,.16,8,18);const m=new THREE.Mesh(geometry,mat(kind==="gem"?"#49efff":kind==="hoops"?"#ffe06b":"#ffbd70"));m.position.set((Math.random()-.5)*17,.7+Math.random()*1.3,(Math.random()-.5)*17);if(kind!=="gem")m.rotation.x=Math.PI/2;m.userData.kind=kind;pickups.add(m);pickupItems.push(m)}}
+function buildMode(m){mode=m;clearGroup(obstacles);clearGroup(pickups);pickupItems=[];if(m==="wobble"){for(let i=0;i<10;i++){let b=new THREE.Mesh(new THREE.BoxGeometry(1.7,.45,1.6),mat(i%2?"#ffbd59":"#53cfff"));b.position.set(Math.sin(i*1.5)*5,.25,-8+i*1.7);b.rotation.y=i*.4;obstacles.add(b)}}if(m==="bumper"){for(let i=0;i<12;i++){let b=new THREE.Mesh(new THREE.SphereGeometry(.8,16,12),mat(i%2?"#ff718f":"#ffbd55"));b.position.set(Math.sin(i*2.4)*7,.7,Math.cos(i*2.4)*7);obstacles.add(b)}}if(m==="pancake")spawnPickups("pancake",20);if(m==="gem")spawnPickups("gem",24);if(m==="hoops")spawnPickups("hoops",12);if(m==="lava"){for(let i=0;i<12;i++){let p=new THREE.Mesh(new THREE.BoxGeometry(2.1,.35,2.1),mat(i%2?"#ffb54d":"#62d9ff"));p.position.set(Math.sin(i*1.4)*7,.2,Math.cos(i*1.4)*7);obstacles.add(p)}for(let i=0;i<8;i++){let lava=new THREE.Mesh(new THREE.CircleGeometry(1.1,20),mat("#e94e35"));lava.rotation.x=-Math.PI/2;lava.position.set((Math.random()-.5)*18,.01,(Math.random()-.5)*18);obstacles.add(lava)}}const names={wobble:"Wobble Run",bumper:"Bumper Buddies",pancake:"Pancake Panic",gem:"Gem Grab",lava:"Lava Hop",hoops:"Hoop Dash"};$("mode-title").textContent=names[m];}
+buildMode("wobble");
+function resize(){const r=canvas.getBoundingClientRect();if(!r.width||!r.height)return;renderer.setSize(r.width,r.height,false);camera.aspect=r.width/r.height;camera.updateProjectionMatrix()}new ResizeObserver(resize).observe(canvas);window.addEventListener("resize",resize);resize();
+function msg(t){$("lobby-message").textContent=t}function connect(){if(socket&&!socket.connected)socket.connect()}
+function result(r){if(!r?.ok){msg(r?.error||"Could not connect.");return}online=true;$("connection").textContent="WI-FI PARTY";$("room-pill").textContent="ROOM "+r.code;$("room-pill").classList.remove("hidden");msg("Room "+r.code+" created. Share the code with friends!")}
+if(socket){socket.on("connect",()=>{me=socket.id});socket.on("connect_error",()=>msg("Cannot reach host. Check the host IP and Wi-Fi."));socket.on("room:state",s=>{host=s.hostId;$("player-count").textContent=s.players.length+" / 16";$("player-list").innerHTML="";for(const p of s.players){addAvatar(p);const li=document.createElement("li"),dot=document.createElement("span");dot.className="player-dot";dot.style.background=p.color;li.append(dot,document.createTextNode(p.name));if(p.id===host){const b=document.createElement("b");b.textContent="HOST";li.append(b)}$("player-list").append(li)}for(const [id,a]of avatars){if(!s.players.some(p=>p.id===id)){scene.remove(a);avatars.delete(id)}}});socket.on("notice",msg);socket.on("game:started",d=>{started=true;endAt=d.roundEndsAt;score=0;$("score").textContent="0";buildMode(d.mode);msg("GO! "+d.mode.toUpperCase()+" — play to score!");});socket.on("game:ended",d=>{started=false;msg("Round over! Winner: "+d.winner);});}
+$("create-room").onclick=()=>{connect();if(!socket)return msg("Server unavailable.");const send=()=>socket.emit("room:create",{name:$("player-name").value,color:ownColor()},result);if(socket.connected)send();else socket.once("connect",send)};
+$("join-room").onclick=()=>{connect();if(!socket)return;const send=()=>socket.emit("room:join",{name:$("player-name").value,code:$("room-code").value,color:ownColor()},result);if(socket.connected)send();else socket.once("connect",send)};
+$("start-game").onclick=()=>{if(online){if(socket.id!==host)return msg("Only the host can start.");socket.emit("game:start",{mode},r=>{if(!r?.ok)msg(r?.error||"Cannot start")})}else startPractice()};
+$("practice").onclick=startPractice;function startPractice(){online=false;started=true;score=0;local={x:0,z:0,y:0,vy:0};endAt=Date.now()+90000;$("score").textContent="0";$("connection").textContent="SOLO PRACTICE";$("room-pill").classList.add("hidden");if(!avatars.has("solo")){const a=makeAvatar(ownColor(),ownTail());scene.add(a);avatars.set("solo",a)}buildMode(mode);msg("Practice started! Complete the mini-game objectives.");}
+document.querySelectorAll(".mode-card").forEach(b=>b.onclick=()=>{document.querySelectorAll(".mode-card").forEach(x=>x.classList.toggle("selected",x===b));buildMode(b.dataset.mode);if(!started)msg("Selected "+$("mode-title").textContent+". Press SOLO PRACTICE or START GAME.")});
+$("avatar-color").addEventListener("input",()=>{if(avatars.has("solo")){scene.remove(avatars.get("solo"));avatars.delete("solo")}});
+$("tail-style").addEventListener("change",()=>{if(avatars.has("solo")){scene.remove(avatars.get("solo"));avatars.delete("solo")}});
+window.addEventListener("keydown",e=>{keys.add(e.key.toLowerCase());if(e.key.startsWith("Arrow")||e.code==="Space")e.preventDefault()});window.addEventListener("keyup",e=>keys.delete(e.key.toLowerCase()));
+const dirs={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};document.querySelectorAll("[data-dir]").forEach(b=>{const start=e=>{e.preventDefault();touch.x=dirs[b.dataset.dir][0];touch.z=dirs[b.dataset.dir][1]},end=()=>{touch.x=0;touch.z=0};b.addEventListener("pointerdown",start);["pointerup","pointercancel","pointerleave"].forEach(ev=>b.addEventListener(ev,end))});$("jump").addEventListener("pointerdown",e=>{e.preventDefault();touch.jump=true});["pointerup","pointercancel","pointerleave"].forEach(ev=>$("jump").addEventListener(ev,()=>touch.jump=false));
+function award(n){score+=n;$("score").textContent=score;if(online&&socket?.connected)socket.emit("player:score",n)}
+function input(){return{dx:Math.max(-1,Math.min(1,touch.x+(keys.has("a")||keys.has("arrowleft")?-1:0)+(keys.has("d")||keys.has("arrowright")?1:0))),dz:Math.max(-1,Math.min(1,touch.z+(keys.has("w")||keys.has("arrowup")?-1:0)+(keys.has("s")||keys.has("arrowdown")?1:0))),jump:touch.jump||keys.has(" ")}}
+let previous=0;function frame(now){requestAnimationFrame(frame);const dt=Math.min((now-previous)/1000||.016,.04);previous=now;const i=input();if(started){if(online&&socket?.connected){if(now-lastInput>45){socket.emit("player:input",i);lastInput=now}}else{const len=Math.hypot(i.dx,i.dz)||1;local.x+=i.dx/len*6*dt;local.z+=i.dz/len*6*dt;if(i.jump&&local.y<=.01)local.vy=7;local.vy-=18*dt;local.y=Math.max(0,local.y+local.vy*dt);if(!local.y)local.vy=0;local.x=Math.max(-11,Math.min(11,local.x));local.z=Math.max(-11,Math.min(11,local.z));const a=avatars.get("solo");if(a){a.position.set(local.x,local.y,local.z);a.rotation.z=-i.dx*.12}
+if(now-lastScore>220){if(mode==="pancake"||mode==="gem"||mode==="hoops"){for(let k=pickupItems.length-1;k>=0;k--){const p=pickupItems[k];if(p.position.distanceTo(new THREE.Vector3(local.x,local.y+.8,local.z))<1.15){pickups.remove(p);pickupItems.splice(k,1);award(mode==="gem"?5:10);lastScore=now}}}else if(mode==="wobble"&&local.z<-8&&Math.abs(local.x)<2){award(1);lastScore=now}else if(mode==="bumper"){for(const b of obstacles.children){if(b.position.distanceTo(new THREE.Vector3(local.x,0,local.z))<1.35){award(2);lastScore=now;break}}}else if(mode==="lava"){let safe=obstacles.children.some(p=>p.geometry.type==="BoxGeometry"&&Math.abs(p.position.x-local.x)<1.5&&Math.abs(p.position.z-local.z)<1.5);if(!safe&&local.y<.2){local.x=0;local.z=0;msg("Careful! You fell into the lava.");lastScore=now}}}
+}const left=Math.max(0,Math.ceil((endAt-Date.now())/1000));$("timer").innerHTML=left+'<span>s</span>';if(left===0&&!online){started=false;msg("Round finished! Your score: "+score)}}else if(online&&socket?.connected){/* server moves avatars */}for(const p of pickupItems){p.rotation.y+=dt*1.8;p.position.y=.8+Math.sin(now*.003+p.position.x)*.18}camera.position.x+=(local.x*.25-camera.position.x)*.04;camera.position.z+=(local.z+13-camera.position.z)*.04;camera.lookAt(local.x*.2,.2,local.z*.2);renderer.render(scene,camera)}requestAnimationFrame(frame);
 })();
