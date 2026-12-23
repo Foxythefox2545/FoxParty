@@ -1,0 +1,31 @@
+{
+  "name": "fox-party",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Cross-platform 3D party game with chaotic physics mini-games",
+  "main": "desktop/main.cjs",
+  "scripts": {
+    "start": "node server/index.cjs",
+    "dev": "node --watch server/index.cjs",
+    "desktop": "electron .",
+    "desktop:pack": "electron-builder"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "electron": "^34.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.foxythefox.foxparty",
+    "productName": "FOX PARTY",
+    "files": ["desktop/**/*", "public/**/*", "server/**/*", "package.json"],
+    "directories": { "buildResources": "public" },
+    "win": { "target": ["nsis"], "icon": "public/icon.svg" },
+    "mac": { "target": ["dmg"] },
+    "linux": { "target": ["AppImage"] }
+  }
+}

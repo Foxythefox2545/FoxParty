@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta name="theme-color" content="#071426">
+  <meta name="description" content="FOX PARTY - a chaotic 3D multiplayer party game">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/styles.css">
+  <title>FOX PARTY</title>
+</head>
+<body>
+  <div id="loading" class="loading">
+    <div class="loader-mark"><img src="/icon.svg" alt="FOX PARTY"></div>
+    <div class="loading-title">FOX PARTY</div>
+    <div class="loading-sub">CHAOS IS LOADING…</div>
+    <div class="load-track"><span></span></div>
+  </div>
+  <main id="app" class="app hidden">
+    <header class="topbar">
+      <div class="brand"><img src="/icon.svg" alt=""><span>FOX PARTY</span></div>
+      <div class="top-status"><span class="live-dot"></span><span id="connection">OFFLINE PRACTICE</span><span id="room-pill" class="room-pill hidden">ROOM —</span></div>
+    </header>
+    <section class="layout">
+      <aside class="panel lobby">
+        <div class="eyebrow">THE PARTY STARTS HERE</div>
+        <h1>Ready, set,<br><em>ridiculous.</em></h1>
+        <p class="muted">A wobbly little 3D party for up to 16 players.</p>
+        <label class="field-label" for="player-name">YOUR PLAYER NAME</label>
+        <input id="player-name" maxlength="16" value="Foxy" autocomplete="nickname">
+        <div class="join-row">
+          <button id="create-room" class="primary">CREATE ROOM</button>
+        </div>
+        <div class="or"><span>OR JOIN FRIENDS</span></div>
+        <div class="join-row">
+          <input id="room-code" maxlength="5" placeholder="ROOM CODE" aria-label="Room code">
+          <button id="join-room" class="secondary">JOIN</button>
+        </div>
+        <div id="lobby-message" class="message" aria-live="polite">Practice mode is ready. Create a room to play together over Wi-Fi.</div>
+        <div class="divider"></div>
+        <div class="players-head"><span>PLAYERS</span><b id="player-count">1 / 16</b></div>
+        <ul id="player-list" class="player-list"><li><span class="player-dot"></span>You <b>HOST</b></li></ul>
+        <div class="network-note"><strong>Wi-Fi party</strong><br>Players on the same network can join using the host's address and room code.</div>
+      </aside>
+      <section class="game-area">
+        <div class="game-head">
+          <div><div class="eyebrow">CHOOSE YOUR CHAOS</div><h2 id="mode-title">Wobble Run</h2></div>
+          <div class="timer" id="timer">90<span>s</span></div>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="game-canvas"></canvas>
+          <div class="canvas-hint" id="canvas-hint">WASD / ARROWS TO MOVE · SPACE TO JUMP</div>
+          <div class="score-chip">SCORE <b id="score">0</b></div>
+        </div>
+        <div class="mode-grid">
+          <button class="mode-card selected" data-mode="wobble"><span>🏃</span><b>WOBBLE RUN</b><small>Race the silly course</small></button>
+          <button class="mode-card" data-mode="bumper"><span>🫧</span><b>BUMPER BUDDIES</b><small>Boing around the arena</small></button>
+          <button class="mode-card" data-mode="pancake"><span>🥞</span><b>PANCAKE PANIC</b><small>Collect the falling snacks</small></button>
+        </div>
+        <div class="action-row">
+          <button id="start-game" class="primary start-button">START GAME</button>
+          <button id="practice" class="secondary">SOLO PRACTICE</button>
+        </div>
+        <div class="touch-controls" aria-label="Touch controls">
+          <div class="dpad">
+            <button data-dir="up" aria-label="Move up">▲</button>
+            <div><button data-dir="left" aria-label="Move left">◀</button><button data-dir="down" aria-label="Move down">▼</button><button data-dir="right" aria-label="Move right">▶</button></div>
+          </div>
+          <button id="jump" class="jump-button">JUMP!</button>
+        </div>
+      </section>
+    </section>
+    <footer><span>FOX PARTY · EARLY PLAYABLE BUILD</span><span>UP TO 16 PLAYERS · CROSS-PLATFORM</span></footer>
+  </main>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+  <script src="/game.js"></script>
+  <script>
+    window.addEventListener("load", () => {
+      setTimeout(() => {
+        document.getElementById("loading").classList.add("fade-out");
+        document.getElementById("app").classList.remove("hidden");
+      }, 1100);
+    });
+    if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(()=>{}));
+  </script>
+</body>
+</html>
