@@ -24,7 +24,7 @@
     "productName": "FOX PARTY",
     "files": ["desktop/**/*", "public/**/*", "server/**/*", "package.json"],
     "directories": { "buildResources": "public" },
-    "win": { "target": ["nsis"], "icon": "public/icon.svg" },
+    "win": { "target": ["nsis"] },
     "mac": { "target": ["dmg"] },
     "linux": { "target": ["AppImage"] }
   }
