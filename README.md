@@ -1,73 +1,31 @@
 # FOX PARTY 🦊🎉
 
-A chaotic 3D party-game prototype for **1–16 players**, built to run across phones, tablets, laptops, and desktop computers.
+A 3D party-game prototype for 1–16 players on phones, tablets, laptops and desktop computers.
 
-## What's in this build
+## Mini-games
+- **Wobble Run** — reach the finish zone to score.
+- **Bumper Buddies** — bump into arena bumpers to score.
+- **Pancake Panic** — collect floating pancakes.
+- **Gem Grab** — collect shiny gems.
+- **Lava Hop** — jump between safe platforms and avoid lava.
+- **Hoop Dash** — run through floating hoops.
 
-- Three 3D mini-game arenas: **Wobble Run**, **Bumper Buddies**, and **Pancake Panic**.
-- A room-code lobby for up to 16 players.
-- Wi-Fi/LAN multiplayer using Socket.IO.
-- Solo practice mode.
-- Touch controls for phones and keyboard controls for computers.
-- Animated loading screen and the same FOX PARTY mascot icon in the browser/PWA.
-- Installable Progressive Web App (PWA).
-- Optional Electron desktop wrapper for Windows, macOS, and Linux.
-- GitHub Actions checks and a tag-triggered release workflow.
+## Character maker
+Choose your fur color and tail style before playing. Fur color is shared with the room; tail style is currently local to your device.
 
-## Run locally
-
-Install Node.js 20 or newer, then:
-
+## Run
+Node.js 20+:
 ```bash
 npm install
 npm start
-```
+``
+Open http://localhost:3000. On Android, Termux can host the server. Keep Termux running.
 
-Open [http://localhost:3000](http://localhost:3000).
-
-### Play together over Wi-Fi
-
-1. Connect all devices to the same trusted Wi-Fi network.
-2. On the host computer, find its local IPv4 address.
-3. Allow Node.js through the firewall on your **private/home network only** if prompted.
-4. Other players open `http://HOST-IP:3000` on their devices.
-5. One player creates a room and shares the five-character room code; others enter it.
-
-The host must keep the server running while the room is playing. Public internet matchmaking is not included in this prototype.
+## Wi-Fi multiplayer
+All players should use the same trusted Wi-Fi. Friends open the host's local IP with port 3000, then join with the five-character room code. Maximum 16 players. Public matchmaking and native Bluetooth networking are not included.
 
 ## Controls
+WASD / arrow keys to move, Space to jump, or use the on-screen touch controls. The game is designed for landscape orientation.
 
-- **WASD / arrow keys:** move
-- **Space:** jump
-- **Touch screens:** directional pad and JUMP button
-
-## Bluetooth vs Wi-Fi
-
-Wi-Fi/LAN is the supported multiplayer transport in this cross-platform web build. Standard browsers do not expose a universal Bluetooth peer-to-peer networking API, and Web Bluetooth is not a general-purpose game networking solution. The game does not claim to connect players over Bluetooth. A future native mobile build can add a platform-specific Bluetooth transport.
-
-## Desktop wrapper
-
-```bash
-npm install
-npm run desktop
-```
-
-To package the desktop app for the current operating system:
-
-```bash
-npm run desktop:pack
-```
-
-For browser play, no installation is needed beyond starting the host server. The PWA can be installed from a supported browser's install menu.
-
-## Releases
-
-Push a version tag such as `v0.1.0` to trigger the release workflow. It builds desktop packages and attaches the platform outputs plus `public/icon.svg` to that GitHub Release.
-
-## Current limitations
-
-This is an early playable foundation, not a finished commercial game. Public matchmaking, accounts, voice chat, anti-cheat, persistent progression, and native Bluetooth multiplayer are not implemented yet. Three.js is loaded from a CDN, so the first browser load needs internet access.
-
-## License
-
-MIT
+## Limitations
+This is an early prototype. The six modes have playable solo objectives; online rooms synchronize player movement and scores, while some mini-game objectives are still local-side gameplay. Three.js is loaded from a CDN, so the first load needs internet access.
